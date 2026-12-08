@@ -198,13 +198,15 @@ export function PropertyInvestmentAnalysis({locale,translated,property,legacyAna
   const warnings=asArray(property.warningsJson).map(x=>localText(x,locale)||String(x||"")).filter(Boolean);
   const sources=sourceRows(property,legacy);
   const version=property.analysisVersion||property.analysisSchemaVersion||String(legacy.schemaVersion||"")||"—";
+  const preliminaryScore=investment.scoreStatus==="PRELIMINARY" && property.investmentScore!=null;
+  const preliminaryLabel=locale==="ru"?"Предварительный рейтинг · ставка не подтверждена":locale==="de"?"Vorläufiger Score · Gebot nicht bestätigt":"Provisional score · bid not confirmed";
   const recommendation=normalizeRecommendation(property.investmentRecommendation??investment.recommendation??investment.decision??legacyInvestment.recommendation,locale);
   const method=localText(market.valuationMethod,locale)||localText(market.methodology,locale)||localText(legacyMarket.method,locale)||String(market.methodology||"");
   const has=Boolean(property.analysisVersion||property.analysisSchemaVersion||Object.keys(legacy).length||property.investmentScore!=null||hasRange(asIs)||property.bidMaximumEur!=null||constructionRisks.length||legalRisks.length); if(!has)return null;
 
   return <section className="panel investment-analysis" id="analysis">
-    <div className="analysis-heading"><div><p className="eyebrow">ZVG-DE · ANALYSIS</p><h2>{t.analysis}</h2><p className="meta">{t.version}: {version}</p></div><div className="analysis-score"><span>{t.score}</span><strong>{property.investmentScore??"—"}/100</strong><b>{recommendation}</b></div></div>
-    {translated.recommendationSummary?<p className="analysis-lead">{translated.recommendationSummary}</p>:null}
+    <div className="analysis-heading"><div><p className="eyebrow">ZVG-DE · ANALYSIS</p><h2>{t.analysis}</h2><p className="meta">{t.version}: {version}</p></div><div className="analysis-score"><span>{t.score}</span><strong>{property.investmentScore??"—"}/100</strong><b>{preliminaryScore?preliminaryLabel:recommendation}</b></div></div>
+    {!preliminaryScore&&translated.recommendationSummary?<p className="analysis-lead">{translated.recommendationSummary}</p>:null}
 
     <h3>{t.market}</h3>
     <div className="analysis-kpis"><div><span>{t.official}</span><b>{formatEuro(official)}</b></div><div><span>{t.asIs}</span>{rangeLabel(asIs)}</div><div><span>{t.quick}</span>{rangeLabel(quick)}</div><div><span>{t.rent}</span>{rangeLabel(rent)}</div></div>
