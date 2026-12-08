@@ -64,6 +64,7 @@ export default async function AdminPage({ searchParams }: { searchParams: AdminS
           </p>
         </div>
         <div className="admin-actions-inline">
+          <Link href="/admin/regions-monitor" className="btn btn-soft">Regions Monitor</Link>
           <Link href="/admin/dashboard" className="btn btn-soft">Dashboard</Link>
           <Link href="/admin/analysis" className="btn btn-soft">AI-анализ</Link>
           <Link href="/admin/import" className="btn btn-soft">Импорт JSON/CSV</Link>
