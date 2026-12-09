@@ -156,6 +156,7 @@ export default async function AdminDashboardPage() {
           </p>
         </div>
         <div className="admin-actions-inline">
+          <Link href="/admin/regions-monitor" className="btn btn-soft">Regions Monitor</Link>
           <Link href="/admin" className="btn btn-soft">Все объекты</Link>
           <Link href="/admin/import" className="btn btn-soft">Импорт</Link>
           <Link href="/admin/properties/new" className="btn btn-primary">+ Добавить объект</Link>
