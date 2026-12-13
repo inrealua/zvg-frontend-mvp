@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { RegionsMonitorRefresh } from "./refresh";
+import { calculate,initialScenario,sourceFromProperty } from "@/lib/investment-score-v112";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -49,6 +50,22 @@ export default async function RegionsMonitorPage({searchParams}: {searchParams:P
   const page=Math.max(1,Math.min(1000,Math.floor(Number(params.page)||1)));
   const entries=Object.entries(s.regions).filter(([k])=>Object.prototype.hasOwnProperty.call(names,k));
   const keys=Array.from(new Set(entries.flatMap(([,r])=>Object.keys(r.metrics??{}))));
+  // Live V112 coverage uses the same deterministic function as the detail page.
+  // Keep the worker's durable V111 snapshot and counters intact.
+  let scoreCounts:Record<string,{active:number;property:number;deal:number;reference:number}>|null=null;
+  try {
+    const aliases:Record<string,string>={"sachsen":"sn","saxony":"sn","freistaat sachsen":"sn","sn":"sn","de-sn":"sn","thüringen":"th","thueringen":"th","thuringia":"th","freistaat thüringen":"th","th":"th","de-th":"th","sachsen-anhalt":"st","sachsen anhalt":"st","saxony-anhalt":"st","saxony anhalt":"st","st":"st","de-st":"st"};
+    const rows=await prisma.property.findMany({where:{publicationStatus:"PUBLISHED",status:"ACTIVE",state:{in:Object.keys(aliases)}},select:{state:true,marketJson:true,investmentJson:true,constructionRisksJson:true,legalRisksJson:true,bidReasonableEur:true,bidMaximumEur:true,renovationStandardBaseEur:true},take:20001});
+    if(rows.length<=20000){
+      scoreCounts=Object.fromEntries(Object.keys(names).map(k=>[k,{active:0,property:0,deal:0,reference:0}]));
+      for(const row of rows){
+        const id=aliases[row.state.toLowerCase().trim()];if(!id)continue;
+        const c=scoreCounts[id], src=sourceFromProperty(row), x=calculate(src,initialScenario(src));
+        c.active++;if(x.propertyScore!==null)c.property++;if(x.score!==null){c.deal++;if(src.reasonableBid!==null)c.reference++;}
+      }
+    }
+  } catch { /* Optional live counts do not interrupt the stored monitor. */ }
+
   const shared=new Set(["На главной: объектов в базе","На главной: на карте","На карте должно быть (текущая выдача)","Luna: активных батчей","Luna: факты за час / 24 ч"]);
   const stale=Date.now()-Date.parse(s.at)>45*60*1000;
   const details=(view==="cases"?s.portalCases:view==="outside"?s.outsidePortalCases:s.issues)??[];
@@ -63,8 +80,9 @@ export default async function RegionsMonitorPage({searchParams}: {searchParams:P
     <p>Последняя опубликованная сводка: <strong>{fmtDate(s.at)}</strong> (Берлин). Проверка каждые 60 секунд.</p>
     <section style={{...panel,background:stale||!s.healthy?"#fff4d8":"#e7f6ec"}}><strong>{stale?"Сводка старше 45 минут — проверьте ПК и очередь":s.healthy?"OK — расхождений нет":"Требуется проверка"}</strong><p>Данные хранятся на сервере и доступны при выключенном рабочем ПК. Старая сводка не означает, что worker сейчас работает.</p></section>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(230px,1fr))",gap:12}}>
-      {entries.map(([key,r])=><section key={key} style={panel}><h2>{names[key]}</h2><p>{r.healthy?"OK":"Требуется проверка"}</p><p>Снимок: {fmtDate(r.collectedAt)}</p><p>БД: {fmtDate(r.dbAt)}</p><p>{fmt(r.collectorPhase)} · {fmt(r.collectorProgress)}</p><p><strong>{fmt(r.metrics?.["V111 · Числовой Investment Score"])}</strong> — рейтингов</p><Link href={"/admin/regions-monitor?region="+key+"#details"}>Подробности</Link></section>)}
+      {entries.map(([key,r])=><section key={key} style={panel}><h2>{names[key]}</h2><p>{r.healthy?"OK":"Требуется проверка"}</p><p>Снимок: {fmtDate(r.collectedAt)}</p><p>БД: {fmtDate(r.dbAt)}</p><p>{fmt(r.collectorPhase)} · {fmt(r.collectorProgress)}</p><p><strong>{fmt(scoreCounts?.[key]?.deal)}</strong> — расчётных рейтингов V112</p><p className="meta">V111 (прежний AI Score): {fmt(r.metrics?.["V111 · Числовой Investment Score"])}</p><Link href={"/admin/regions-monitor?region="+key+"#details"}>Подробности</Link></section>)}
     </div>
+    <section style={panel}><h2>V112 · Математические рейтинги (данные сайта)</h2><p>Только опубликованные активные объекты трёх регионов. Рейтинг сделки проверен для начальной ставки калькулятора, а не для произвольной ставки посетителя. V111 ниже — исторические AI-баллы, не новые рейтинги.</p>{scoreCounts?<div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",minWidth:520}}><thead><tr><th style={cell}>Регион</th><th style={cell}>Активные</th><th style={cell}>Рейтинг объекта</th><th style={cell}>Рейтинг сделки</th><th style={cell}>Из них при прежней разумной ставке</th></tr></thead><tbody>{Object.entries(scoreCounts).map(([k,c])=><tr key={k}><td style={cell}>{names[k]}</td><td style={cell}>{c.active}</td><td style={cell}>{c.property}</td><td style={cell}>{c.deal}</td><td style={cell}>{c.reference}</td></tr>)}</tbody></table></div>:<p>Расчёт недоступен; сохранённая сводка не изменена.</p>}</section>
     <section style={panel}><h2>Публикация и полнота по регионам</h2><div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",minWidth:650}}><thead><tr><th style={cell}>Показатель</th>{entries.map(([k])=><th key={k} style={cell}>{names[k]}</th>)}<th style={cell}>Всего</th></tr></thead><tbody>{keys.filter(k=>!shared.has(k)).map(k=>{const values=entries.map(([,r])=>r.metrics?.[k]??null);return <tr key={k}><td style={cell}>{k}</td>{values.map((v,i)=><td key={i} style={cell}>{fmt(v)}</td>)}<td style={cell}><b>{total(values)}</b></td></tr>})}</tbody></table></div></section>
     <section style={panel}><h2>Весь сайт</h2><table style={{width:"100%",borderCollapse:"collapse"}}><tbody>{[...shared].map(k=><tr key={k}><td style={cell}>{k}</td><td style={cell}>{fmt(entries[0]?.[1].metrics?.[k])}</td></tr>)}</tbody></table></section>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:12}}><Counts title="Единая очередь" values={s.sharedQueue}/><Counts title="Рыночные запросы Luna" values={s.onlineResearch}/><Counts title="Общие ошибки" values={s.globalIssues}/><Counts title="Восстановление · батчи" values={s.recovery?.batchStates}/></div>
