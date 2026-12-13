@@ -34,6 +34,18 @@ health(){
   done
   return 1
 }
+check_admin_redirect(){
+  local headers="$1" code
+  code=$(curl -sS --max-time 15 -D "$headers" -o /dev/null -w '%{http_code}' http://127.0.0.1:3108/admin/regions-monitor) || return 1
+  echo "[ADMIN_REDIRECT] HTTP $code"
+  grep -i '^location:' "$headers" || true
+  # The VPS auth proxy uses /login; the application also supports /admin/login.
+  # Require an actual redirect to a trusted login URL, never a 200 or an external host.
+  if ! [[ "$code" =~ ^30[2378]$ ]] || ! grep -Eiq '^location:[[:space:]]+(https://zvg-de\.com|http://127\.0\.0\.1:3108)?/(admin/)?login(\?[^[:cntrl:]]*)?[[:space:]]*$' "$headers"; then
+    echo '[ADMIN_AUTH_CHECK_FAILED]' >&2
+    return 1
+  fi
+}
 restore_media(){
   docker cp -a "$bak/public/." zvgde-web:/app/public/ || return 1
   docker cp "$bak/public.sha256" zvgde-web:/tmp/v112-public.sha256 || return 1
@@ -55,6 +67,8 @@ failure(){
   exit "$rc"
 }
 trap failure ERR
+echo '=== VERIFY CURRENT ADMIN REDIRECT ==='
+check_admin_redirect "$bak/old-anon-monitor.headers"
 echo '=== VERIFY OLD IMAGE ==='
 docker inspect "$old" >"$bak/old-container.json"
 docker image tag "$oldimg" "$rb"
@@ -94,13 +108,19 @@ echo '=== RECREATE WEB ONLY ==='
 "${dc[@]}" up --no-start --no-deps --no-build --force-recreate web
 [[ "$(docker inspect -f '{{.Image}}' zvgde-web)" = "$newimg" ]]
 restore_media
-phase=verify
+phase=verify-health
 health
-for lang in de en ru; do curl -fsS --max-time 30 "http://127.0.0.1:3108/$lang" -o /dev/null; done
-code=$(curl -sS --max-time 15 -D "$bak/anon-monitor.headers" -o /dev/null -w '%{http_code}' http://127.0.0.1:3108/admin/regions-monitor)
-[[ "$code" =~ ^30[2378]$ ]]
-grep -qi '^location: .*admin/login' "$bak/anon-monitor.headers"
+echo '[HEALTH_OK]'
+phase=verify-public
+for lang in de en ru; do
+  code=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "http://127.0.0.1:3108/$lang")
+  echo "[PUBLIC_ROUTE] /$lang HTTP $code"
+  [[ "$code" = 200 ]]
+done
+phase=verify-admin
+check_admin_redirect "$bak/anon-monitor.headers"
 echo '[ADMIN_AUTH_OK]'
+phase=verify-card
 found=0
 for id in cmxce0xjl0007vu0ylwunoai0 cmxaglnxn0029pc0zh92ue0jj; do
   if curl -fsS --max-time 30 "http://127.0.0.1:3108/properties/$id" -o "$bak/card.html" && grep -qF 'V112.1' "$bak/card.html"; then
