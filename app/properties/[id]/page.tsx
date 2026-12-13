@@ -39,9 +39,9 @@ function formatDocumentType(type: string, locale: string): string {
 }
 function docTitle(document:any, locale:string){ return (locale==="ru"?document.titleRu:locale==="en"?document.titleEn:document.titleDe)||formatDocumentType(document.documentType,locale); }
 const localLabels = {
-  de:{photos:"Fotos",preview:"Vorschau: Objekt ist noch nicht veröffentlicht",postalCity:"PLZ / Ort",usable:"Nutzfläche",total:"Gesamtfläche",lastUpdate:"Letzte Aktualisierung",link:"Link",sourcePortal:"Portal",long:"Ausführliche Beschreibung"},
-  ru:{photos:"Фото",preview:"Предпросмотр: объект ещё не опубликован",postalCity:"Индекс / населённый пункт",usable:"Полезная площадь",total:"Общая площадь",lastUpdate:"Последнее обновление",link:"Ссылка",sourcePortal:"Портал",long:"Подробное описание"},
-  en:{photos:"Photos",preview:"Preview: this property is not published yet",postalCity:"Postcode / locality",usable:"Usable area",total:"Total area",lastUpdate:"Last update",link:"Link",sourcePortal:"Portal",long:"Detailed description"},
+  de:{photos:"Fotos",preview:"Vorschau: Objekt ist noch nicht veröffentlicht",postalCity:"PLZ / Ort",usable:"Nutzfläche",total:"Gesamtfläche",lastUpdate:"Letzte Aktualisierung",link:"Link",sourcePortal:"Portal",long:"Ausführliche Beschreibung",googleMaps:"In Google Maps öffnen",approximateMap:"Ungefähre Position – der Standort des Gebäudes ist nicht bestätigt.",unverifiedMap:"Genauigkeit der Koordinaten nicht bestätigt."},
+  ru:{photos:"Фото",preview:"Предпросмотр: объект ещё не опубликован",postalCity:"Индекс / населённый пункт",usable:"Полезная площадь",total:"Общая площадь",lastUpdate:"Последнее обновление",link:"Ссылка",sourcePortal:"Портал",long:"Подробное описание",googleMaps:"Открыть в Google Maps",approximateMap:"Приблизительная точка — местоположение здания не подтверждено.",unverifiedMap:"Точность координат не подтверждена."},
+  en:{photos:"Photos",preview:"Preview: this property is not published yet",postalCity:"Postcode / locality",usable:"Usable area",total:"Total area",lastUpdate:"Last update",link:"Link",sourcePortal:"Portal",long:"Detailed description",googleMaps:"Open in Google Maps",approximateMap:"Approximate position – the building location is not confirmed.",unverifiedMap:"Coordinate accuracy is not confirmed."},
 } as const;
 
 export default async function PropertyPage({ params }: PropertyPageProps) {
@@ -62,6 +62,21 @@ export default async function PropertyPage({ params }: PropertyPageProps) {
     [ui.building, translated.buildingAndLayout], [ui.condition, translated.conditionAndRenovation], [ui.occupancy, translated.useAndOccupancy], [ui.plotAccess, translated.plotAndAccess], [ui.surroundings, translated.locationAndSurroundings], [ui.special, translated.specialFeatures], [ui.legalNotes, translated.auctionAndLegalNotes],
   ].filter((x): x is [string,string] => Boolean(x[1]));
   const hasAnalysis = Boolean(property.analysisVersion || property.analysisJson || property.investmentScore != null || property.analyzedMarketValueBaseEur != null || property.bidMaximumEur != null);
+
+  // Open the same stored point shown by Leaflet, not the auction venue or a guessed address.
+  const latitude = property.latitude;
+  const longitude = property.longitude;
+  const googleMapsUrl = typeof latitude === "number" && typeof longitude === "number" &&
+    Number.isFinite(latitude) && Number.isFinite(longitude) &&
+    latitude >= 47 && latitude <= 56 && longitude >= 5 && longitude <= 16
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${latitude},${longitude}`)}`
+    : null;
+  const geoMeta = property.enrichmentJson && typeof property.enrichmentJson === "object" && !Array.isArray(property.enrichmentJson)
+    ? property.enrichmentJson._zvgGeo : null;
+  const geoProof = geoMeta && typeof geoMeta === "object" && !Array.isArray(geoMeta) ? geoMeta : null;
+  const mapAccuracyNote = geoProof?.approximate === true ? ll.approximateMap
+    : geoProof?.precision === "address_exact" && geoProof?.approximate === false ? null : ll.unverifiedMap;
+
 
   return <main className="detail-page"><div className="container">
     {property.publicationStatus !== "PUBLISHED" ? <div className="analysis-review-banner">{ll.preview} · {property.publicationStatus}</div> : null}
@@ -88,7 +103,7 @@ export default async function PropertyPage({ params }: PropertyPageProps) {
     <aside className="detail-sidebar">
       <section className="panel" id="auction"><h2>{ui.auction}</h2><div className="specs"><div className="spec"><span>{ui.auctionDate}</span><b>{formatDateTime(property.auctionDate,property.auctionTime)}</b></div><div className="spec"><span>{ui.auctionLocation}</span><b>{property.auctionLocation??ui.unknown}</b></div><div className="spec"><span>{ui.court}</span><b>{property.court}</b></div><div className="spec"><span>Aktenzeichen</span><b>{property.aktenzeichen}</b></div><div className="spec"><span>{ui.attempt}</span><b>{property.auctionAttempt}</b></div><div className="spec"><span>{ui.valueLimits}</span><b>{property.wertgrenzenWeggefallen?ui.valueLimitsGone:ui.valueLimitsNotGone}</b></div></div></section>
       <section className="panel" id="features"><h2>{ui.features}</h2><div className="specs"><div className="spec"><span>{ui.address}</span><b>{property.address}</b></div><div className="spec"><span>{ui.federalState}</span><b>{property.state}</b></div><div className="spec"><span>{ll.postalCity}</span><b>{property.postalCode} {property.city}</b></div><div className="spec"><span>{ui.livingArea}</span><b>{formatArea(property.livingArea)}</b></div><div className="spec"><span>{ll.usable}</span><b>{formatArea(property.usableArea)}</b></div><div className="spec"><span>{ll.total}</span><b>{formatArea(property.totalArea)}</b></div><div className="spec"><span>{ui.plotArea}</span><b>{formatArea(property.plotArea)}</b></div><div className="spec"><span>{ui.constructionYear}</span><b>{property.yearBuilt??ui.unknown}</b></div><div className="spec"><span>{ui.type}</span><b>{localizedText("propertyType",translated.propertyType)}</b></div><div className="spec"><span>{ui.use}</span><b>{localizedText("use",localizedText("occupancy",labelOccupancy(property.occupancyStatus, locale)))}</b></div>{localized.heating?<div className="spec"><span>{locale==="de"?"Heizung":locale==="ru"?"Отопление":"Heating"}</span><b>{localizedText("heating")}</b></div>:null}<div className="spec"><span>{ui.heritage}</span><b>{property.hasDenkmalschutz?ui.yes:ui.no}</b></div></div></section>
-      <section className="panel" id="map"><h2>{ui.map}</h2><PropertyDetailMap property={{id:property.id,title:translated.title,address:property.address,latitude:property.latitude,longitude:property.longitude,status:property.status,propertyTypeGroup:property.propertyTypeGroup,city:property.city,marketValue:property.officialVerkehrswertEur??property.marketValue}}/><p className="meta">{ui.coordinates}: {property.latitude?.toFixed(4)??ui.unknown}, {property.longitude?.toFixed(4)??ui.unknown}</p></section>
+      <section className="panel" id="map"><h2>{ui.map}</h2><PropertyDetailMap property={{id:property.id,title:translated.title,address:property.address,latitude:property.latitude,longitude:property.longitude,status:property.status,propertyTypeGroup:property.propertyTypeGroup,city:property.city,marketValue:property.officialVerkehrswertEur??property.marketValue}}/><p className="meta">{ui.coordinates}: {property.latitude?.toFixed(4)??ui.unknown}, {property.longitude?.toFixed(4)??ui.unknown}</p>{googleMapsUrl ? <><div style={{marginTop:12}}><a className="btn btn-soft" href={googleMapsUrl} target="_blank" rel="noopener noreferrer">{ll.googleMaps} <span aria-hidden="true">↗</span></a></div>{mapAccuracyNote?<p className="meta" style={{marginTop:8}}>{mapAccuracyNote}</p>:null}</> : null}</section>
       <section className="panel source-box"><h2>{ui.sourceInfo}</h2><div className="specs"><div className="spec"><span>{ll.sourcePortal}</span><b>{property.primarySourcePortal||property.source}</b></div><div className="spec"><span>{ll.lastUpdate}</span><b>{property.lastSourceUpdate?property.lastSourceUpdate.toLocaleDateString(locale==="ru"?"ru-RU":locale==="en"?"en-US":"de-DE"):ui.unknown}</b></div><div className="spec"><span>{ll.link}</span><b>{property.primarySourceUrl||property.sourceUrl?<a href={property.primarySourceUrl||property.sourceUrl||"#"} target="_blank" rel="noreferrer">{ui.open}</a>:ui.unknown}</b></div></div></section>
     </aside></div>
   </div></main>;
