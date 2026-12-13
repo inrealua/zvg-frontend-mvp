@@ -1,6 +1,8 @@
 // FINAL83_V8_UNIFIED_ANALYSIS
 import type { Locale } from "@/lib/i18n/config";
 import { formatEuro } from "@/lib/format";
+import { InvestmentScoreV112 } from "@/components/InvestmentScoreV112";
+import { sourceFromProperty } from "@/lib/investment-score-v112";
 
 
 // ZVG_DE_LOCALIZED_RISK_V211
@@ -198,20 +200,17 @@ export function PropertyInvestmentAnalysis({locale,translated,property,legacyAna
   const warnings=asArray(property.warningsJson).map(x=>localText(x,locale)||String(x||"")).filter(Boolean);
   const sources=sourceRows(property,legacy);
   const version=property.analysisVersion||property.analysisSchemaVersion||String(legacy.schemaVersion||"")||"—";
-  const preliminaryScore=investment.scoreStatus==="PRELIMINARY" && property.investmentScore!=null;
-  const preliminaryLabel=locale==="ru"?"Предварительный рейтинг · ставка не подтверждена":locale==="de"?"Vorläufiger Score · Gebot nicht bestätigt":"Provisional score · bid not confirmed";
-  const recommendation=normalizeRecommendation(property.investmentRecommendation??investment.recommendation??investment.decision??legacyInvestment.recommendation,locale);
   const method=localText(market.valuationMethod,locale)||localText(market.methodology,locale)||localText(legacyMarket.method,locale)||String(market.methodology||"");
   const has=Boolean(property.analysisVersion||property.analysisSchemaVersion||Object.keys(legacy).length||property.investmentScore!=null||hasRange(asIs)||property.bidMaximumEur!=null||constructionRisks.length||legalRisks.length); if(!has)return null;
 
   return <section className="panel investment-analysis" id="analysis">
-    <div className="analysis-heading"><div><p className="eyebrow">ZVG-DE · ANALYSIS</p><h2>{t.analysis}</h2><p className="meta">{t.version}: {version}</p></div><div className="analysis-score"><span>{t.score}</span><strong>{property.investmentScore??"—"}/100</strong><b>{preliminaryScore?preliminaryLabel:recommendation}</b></div></div>
-    {!preliminaryScore&&translated.recommendationSummary?<p className="analysis-lead">{translated.recommendationSummary}</p>:null}
+    <div className="analysis-heading"><div><p className="eyebrow">ZVG-DE · ANALYSIS</p><h2>{t.analysis}</h2><p className="meta">{t.version}: {version}</p></div></div>
+    <InvestmentScoreV112 locale={locale} source={sourceFromProperty(property)} />
 
     <h3>{t.market}</h3>
     <div className="analysis-kpis"><div><span>{t.official}</span><b>{formatEuro(official)}</b></div><div><span>{t.asIs}</span>{rangeLabel(asIs)}</div><div><span>{t.quick}</span>{rangeLabel(quick)}</div><div><span>{t.rent}</span>{rangeLabel(rent)}</div></div>
     {translated.marketSummary?<p className="description analysis-summary">{translated.marketSummary}</p>:null}
-    <div className="analysis-detail-block"><h3>{t.valuationMethod}</h3><p>{method||t.empty}</p></div>
+    <div className="analysis-detail-block"><h3>{t.valuationMethod} · {locale==="ru"?"сохранённое исследование":locale==="de"?"gespeicherte Recherche":"saved research"}</h3><p>{method||t.empty}</p></div>
     <div className="analysis-detail-block"><h3>{t.comparables}</h3>{comparables.length?<div className="analysis-source-list">{comparables.slice(0,10).map((c:any,i:number)=>{const url=safeExternalUrl(c?.url);const title=c?.location||c?.title||c?.provider||c?.domain||t.source;const price=c?.askingPriceEur??c?.priceEur;const incl=localText(c?.whyIncluded,locale)||localText(c?.includedBecause,locale);const lim=localText(c?.limitations,locale)||localText(c?.caveat,locale);const adjustments=listText(c?.adjustments,locale);return <div className="analysis-source-row analysis-source-rich" key={`${title}-${i}`}><div><strong>{title}</strong>{Number.isFinite(Number(price))?<small>{formatEuro(Number(price))}{c?.areaSqm?` · ${c.areaSqm} m²`:""}</small>:null}{incl?<small><b>{t.includedBecause}:</b> {incl}</small>:null}{adjustments.length?<small><b>{t.adjustments}:</b> {adjustments.join("; ")}</small>:null}{lim?<small><b>{t.limitations}:</b> {lim}</small>:null}</div>{url?<a className="btn btn-soft" href={url} target="_blank" rel="noreferrer">{t.open}</a>:null}</div>})}</div>:<p className="meta">{t.empty}</p>}</div>
     {excluded.length?<p className="meta analysis-excluded">{t.excludedSubject}: {excluded.length}</p>:null}
 
@@ -220,7 +219,7 @@ export function PropertyInvestmentAnalysis({locale,translated,property,legacyAna
     {translated.renovationSummary?<p className="description analysis-summary">{translated.renovationSummary}</p>:null}
     <div className="analysis-detail-block"><h3>{t.details}</h3>{lineItems.length?<div className="analysis-line-items">{lineItems.map((item:any,i:number)=><div key={i}><span>{localText(item.label,locale)||item.category||`#${i+1}`}</span><b>{moneyRange(item)||t.empty}</b>{localText(item.comment,locale)?<small>{localText(item.comment,locale)}</small>:null}</div>)}</div>:<p className="meta">{t.empty}</p>}</div>
 
-    <h3>{t.bids}</h3>
+    <h3>{t.bids} · {locale==="ru"?"ранее сохранённый анализ":locale==="de"?"bisherige Analyse":"previously stored analysis"}</h3>
     <div className="analysis-kpis four bid-grid"><div><span>{t.attractive}</span><b>{formatEuro(property.bidVeryAttractiveEur??null)}</b></div><div><span>{t.reasonable}</span><b>{formatEuro(property.bidReasonableEur??null)}</b></div><div><span>{t.maximum}</span><b>{formatEuro(property.bidMaximumEur??null)}</b></div><div className="stop"><span>{t.stop}</span><b>{formatEuro(property.doNotBuyAboveEur??null)}</b></div></div>
 
     <div className="analysis-two-col"><div><h3>{t.construction}</h3><RiskList items={constructionRisks} locale={locale} empty={t.noRisks}/></div><div><h3>{t.legal}</h3><RiskList items={legalRisks} locale={locale} empty={t.noRisks}/></div></div>
