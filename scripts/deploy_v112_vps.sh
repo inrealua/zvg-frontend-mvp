@@ -123,7 +123,7 @@ echo '[ADMIN_AUTH_OK]'
 phase=verify-card
 found=0
 for id in cmxce0xjl0007vu0ylwunoai0 cmxaglnxn0029pc0zh92ue0jj; do
-  if curl -fsS --max-time 30 "http://127.0.0.1:3108/properties/$id" -o "$bak/card.html" && grep -qF 'V112.1' "$bak/card.html"; then
+  if curl -fsS --max-time 30 "http://127.0.0.1:3108/properties/$id" -o "$bak/card.html" && grep -qF 'V112.2' "$bak/card.html"; then
     echo "[CARD_V112_OK] $id"; found=1; break
   fi
 done
