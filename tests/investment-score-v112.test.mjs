@@ -41,3 +41,13 @@ test("only proof-matched V101 ranges, never judicial value; previous reasonable 
  assert.equal(sourceFromProperty({marketJson:{...m,methodVersion:"V97"},officialVerkehrswertEur:136000}).asIs,null);
  assert.equal(sourceFromProperty({marketJson:m,investmentJson:{bidStatus:"INSUFFICIENT_EVIDENCE",costs:{purchase:50000}},bidReasonableEur:40000,bidMaximumEur:50000}).reasonableBid,null);
 });
+test("V119 initial strategy falls back only to a fully supported resale",async()=>{
+ const {initialScenario}=await import("../lib/investment-score-v112.ts");
+ const costs={acquisitionRate:7,renovation:12000,standardRenovation:null,eviction:0,reserve:1000,annualOwnerCosts:null,vacancy:null,resale:3000};
+ const s={...source,costs};
+ assert.equal(initialScenario(s).strategy,"resale");assert.notEqual(calculate(s,initialScenario(s)).score,null);
+ assert.equal(initialScenario({...s,costs:{...costs,annualOwnerCosts:1000,vacancy:10}}).strategy,"rent");
+ assert.equal(initialScenario({...s,costs:{...costs,resale:null}}).strategy,"rent");
+ assert.equal(calculate({...s,costs:{...costs,resale:null}},initialScenario({...s,costs:{...costs,resale:null}})).score,null);
+ assert.equal(initialScenario({...s,reasonableBid:null,historicalBid:null}).bid,null);
+});
