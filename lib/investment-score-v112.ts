@@ -1,5 +1,5 @@
 // Reproducible, price-dependent ZVG-DE rating. No AI scores, no court-value fallback.
-export const SCORE_VERSION = "V112.1";
+export const SCORE_VERSION = "V112.2";
 export type Range = { low: number; base: number; high: number };
 export type Risk = { severity: string; status: string };
 export type Source = {
@@ -55,7 +55,15 @@ export function sourceFromProperty(p: {
 }
 export function initialScenario(s:Source):Scenario {
   const exit=s.afterStandard&&s.costs.standardRenovation!==null&&s.costs.standardRenovation>0?"standard":"asIs";
-  return {bid:s.reasonableBid??s.historicalBid,acquisitionRate:s.costs.acquisitionRate,renovation:exit==="standard"?s.costs.standardRenovation:s.costs.renovation,eviction:s.costs.eviction,reserve:s.costs.reserve,annualOwnerCosts:s.costs.annualOwnerCosts,vacancy:s.costs.vacancy,resale:s.costs.resale,strategy:s.rent?"rent":"resale",exit};
+  const planned: Scenario = {bid:s.reasonableBid??s.historicalBid,acquisitionRate:s.costs.acquisitionRate,renovation:exit==="standard"?s.costs.standardRenovation:s.costs.renovation,eviction:s.costs.eviction,reserve:s.costs.reserve,annualOwnerCosts:s.costs.annualOwnerCosts,vacancy:s.costs.vacancy,resale:s.costs.resale,strategy:s.rent?"rent":"resale",exit};
+  // If rent data exist but the rental economics are incomplete, a fully
+  // supported resale calculation is still useful. Never choose by higher
+  // points, never substitute missing amounts or invent a starting bid.
+  if(planned.strategy==="rent"&&calculate(s,planned).score===null){
+    const alternative: Scenario={...planned,strategy:"resale"};
+    if(calculate(s,alternative).score!==null)return alternative;
+  }
+  return planned;
 }
 const severityFactor: Record<string,number>={low:1,medium:0.6,high:0.2,critical:0};
 function riskFactor(rows: Risk[]):number|null {
@@ -106,3 +114,4 @@ export function calculate(s: Source, input: Scenario, manual=false) {
   // This is a conservative model, not a new bid authorization or recommendation.
   return {score,propertyScore,parts,coverage,confidence,caps,unresolved,acquisition,total,annualRent,gross,net,profit,downside,downsideMargin,roi};
 }
+
