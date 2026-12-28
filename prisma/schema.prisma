@@ -348,3 +348,25 @@ model PostalCode {
   @@index([city])
   @@index([state])
 }
+
+
+// Independent local AI queue. Create explicitly via scripts/local_ai_init.cjs;
+// do not run db push against production for this feature.
+model ZvgLocalAiJob {
+  propertyId    String   @id @db.VarChar(191)
+  canonicalId   String   @db.VarChar(64)
+  region        String   @db.VarChar(2)
+  fingerprint   String   @db.VarChar(64)
+  status        String   @db.VarChar(24)
+  attempts      Int      @default(0)
+  leaseToken    String?  @db.VarChar(64)
+  leaseUntil    DateTime?
+  nextAttemptAt DateTime?
+  resultJson    Json?
+  errorCode     String?  @db.VarChar(60)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@index([region, status])
+  @@index([leaseUntil])
+  @@map("zvg_local_ai_job")
+}
