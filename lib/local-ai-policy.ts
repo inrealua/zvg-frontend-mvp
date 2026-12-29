@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 
 export const VERSION = "local-ni-by-v1";
+export const BRIDGE_VERSION = "zvg-luna.v84.typed-field-bridge.no-valuation";
+export const BRIDGE_SCHEMA = "zvg-de.site-analysis-result.v4.2";
 export const STATE_ALIASES = ["niedersachsen", "lower saxony", "ni", "de-ni", "bayern", "bavaria", "freistaat bayern", "by", "de-by"];
 export const REGIONS = ["ni", "by"] as const;
 export type Region = typeof REGIONS[number];
@@ -12,7 +14,7 @@ export type DocumentSource = Artifact & {filename:string; documentType:string};
 export type PhotoSource = Artifact & {isMain:boolean; sortOrder:number};
 export type Source = {
   id:string; canonicalId:string|null; state:string; status:string; publicationStatus:string;
-  analysisVersion?:string|null; marketResearchedAt?:Date|null; analyzedMarketValueBaseEur?:number|null;
+  analysisVersion?:string|null; analysisSchemaVersion?:string|null; analyzedAt?:Date|null; marketResearchedAt?:Date|null; analyzedMarketValueBaseEur?:number|null;
   investmentScore?:number|null; bidMaximumEur?:number|null;
   constructionRisksJson?:unknown; legalRisksJson?:unknown;
   documents:DocumentSource[]; images:PhotoSource[];
@@ -27,16 +29,24 @@ export const regionOf = (state:string):Region|null => {
 };
 function substantive(x:unknown) { return Array.isArray(x) ? x.length>0 : !!x && typeof x==="object" && Object.keys(x).length>0; }
 export function documents(s:Source) {
-  return s.documents.filter(d=>["GUTACHTEN","BEKANNTMACHUNG","EXPOSE"].includes(d.documentType)&&d.url).sort((a,b)=>a.id.localeCompare(b.id));
+  return s.documents.filter(d=>d.url&&(["GUTACHTEN","BEKANNTMACHUNG","EXPOSE"].includes(d.documentType)||(d.documentType==="OTHER"&&(/\.pdf$/i.test(d.filename)||/\.pdf(?:[?#]|$)/i.test(d.url))))).sort((a,b)=>a.id.localeCompare(b.id));
 }
 export function photos(s:Source) {
   // Review at most six existing gallery photos, prioritizing the current hero; never change media.
   return s.images.filter(p=>p.url).sort((a,b)=>Number(b.isMain)-Number(a.isMain)||a.sortOrder-b.sortOrder||a.id.localeCompare(b.id)).slice(0,6);
 }
+export function priorAnalysis(s:Source):"bridge"|"none"|"protected" {
+  if(s.marketResearchedAt||s.analyzedMarketValueBaseEur!=null||s.investmentScore!=null||s.bidMaximumEur!=null) return "protected";
+  // Exactly the observed NI/BY no-valuation field-bridge marker, not a wildcard.
+  // Existing risk fields are not proof of a full analysis and remain untouched.
+  if(s.analysisVersion===BRIDGE_VERSION&&s.analysisSchemaVersion===BRIDGE_SCHEMA) return "bridge";
+  if(s.analysisVersion!=null||s.analysisSchemaVersion!=null||s.analyzedAt||
+    (substantive(s.constructionRisksJson)&&substantive(s.legalRisksJson))) return "protected";
+  return "none";
+}
 export function eligible(s:Source) {
   return !!(regionOf(s.state)&&s.canonicalId&&s.status==="ACTIVE"&&s.publicationStatus==="PUBLISHED"&&
-    !s.marketResearchedAt&&s.analyzedMarketValueBaseEur==null&&s.investmentScore==null&&s.bidMaximumEur==null&&
-    !(substantive(s.constructionRisksJson)&&substantive(s.legalRisksJson))&&documents(s).length);
+    priorAnalysis(s)!=="protected"&&documents(s).length);
 }
 function signature(a:Artifact) { return [a.id,a.url,a.sha256||null,a.sha256?null:a.updatedAt?new Date(a.updatedAt).toISOString():null]; }
 export function fingerprint(s:Source) {

@@ -9,7 +9,7 @@ const LEASE_MS=10*60*1000;
 const where:Prisma.PropertyWhereInput={
   state:{in:[...STATE_ALIASES,"Niedersachsen","Bayern","Lower Saxony","Bavaria","Freistaat Bayern","NI","BY","DE-NI","DE-BY"]},status:"ACTIVE",publicationStatus:"PUBLISHED",
   canonicalId:{not:null},marketResearchedAt:null,analyzedMarketValueBaseEur:null,investmentScore:null,bidMaximumEur:null,
-  documents:{some:{documentType:{in:["GUTACHTEN","BEKANNTMACHUNG","EXPOSE"]}}},
+  documents:{some:{documentType:{in:["GUTACHTEN","BEKANNTMACHUNG","EXPOSE","OTHER"]}}},
 };
 const include={documents:true,images:true} as const;
 type Tx=Prisma.TransactionClient;
