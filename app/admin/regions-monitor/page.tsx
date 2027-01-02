@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
+import { localAiStats } from "@/lib/local-ai-server";
 import { RegionsMonitorRefresh } from "./refresh";
 import { calculate,initialScenario,sourceFromProperty } from "@/lib/investment-score-v112";
 
@@ -43,6 +44,7 @@ export default async function RegionsMonitorPage({searchParams}: {searchParams:P
   // Never allow the repository's development fallback credentials to expose private operational data.
   if(!process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD==="admin12345" || process.env.ADMIN_SESSION_TOKEN==="dev-admin-token-change-me") return <main className="container page-section"><h1>Regions Monitor</h1><p>Монитор недоступен: администратор должен настроить production ADMIN_PASSWORD и секрет сессии.</p></main>;
   if(!await isAdminAuthenticated()) redirect("/admin/login?next=%2Fadmin%2Fregions-monitor");
+  const localAi=await localAiStats();
   let s:Snapshot|undefined;
   try {
     const rows=await prisma.$queryRaw<{payload:string}[]>`SELECT payload FROM zvg_regions_monitor_v111 WHERE id=1`;
@@ -126,6 +128,7 @@ export default async function RegionsMonitorPage({searchParams}: {searchParams:P
   const currentPage=Math.min(page,pageCount);
   const href=(n:number)=>"/admin/regions-monitor?"+new URLSearchParams({region:reg,view,q,page:String(n)}).toString();
   return <main className="container page-section" style={{maxWidth:1400}}>
+    <section style={panel}><h2>Local AI · Niedersachsen / Bayern</h2><p>Режим: {localAi.mode}. Только локальные задания; статистика не включает ещё не выданные объекты.</p>{localAi.rows.length?<table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr><th style={cell}>Регион</th><th style={cell}>Статус</th><th style={cell}>Количество</th></tr></thead><tbody>{localAi.rows.map(r=><tr key={r.region+"-"+r.status}><td style={cell}>{names[r.region]||r.region}</td><td style={cell}>{r.status}</td><td style={cell}>{r.count}</td></tr>)}</tbody></table>:<p>Нет обработанных заданий.</p>}</section>
     <RegionsMonitorRefresh/>
     <div style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"center",marginBottom:16}}><Link href="/admin" className="btn btn-soft">← Админ-панель</Link><Link href="/admin/dashboard" className="btn btn-soft">Dashboard</Link><Link href={href(currentPage)} className="btn btn-soft">Обновить</Link></div>
     <h1>ZVG-DE · Regions Monitor</h1>
@@ -169,4 +172,5 @@ export default async function RegionsMonitorPage({searchParams}: {searchParams:P
     <p>{detailTruncated&&"Список сокращён по размеру сводки; итоговые счётчики сохранены. "}Записей: {filtered.length} · страница {currentPage}/{pageCount}</p><div style={{overflowX:"auto"}}><table style={{width:"100%",minWidth:700,borderCollapse:"collapse"}}><thead><tr>{["Регион","Дело / объект","Адрес","Причина / статус","Поле"].map(x=><th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{filtered.slice((currentPage-1)*100,currentPage*100).map((r,i)=><tr key={i}><td style={cell}>{names[r.region??""]??fmt(r.region)}</td><td style={cell}>{r.court} {r.aktenzeichen}<br/>{r.siteId||r.id?<Link href={"/properties/"+encodeURIComponent(r.siteId||r.id||"")}>{r.canonicalId||"Карточка"}</Link>:fmt(r.canonicalId)}</td><td style={cell}>{fmt(r.address)}</td><td style={cell}>{fmt(r.reason||r.siteStatus||r.status)}</td><td style={cell}>{fmt(r.field||r.stage)}</td></tr>)}</tbody></table></div><div style={{display:"flex",gap:12,marginTop:12}}>{currentPage>1&&<Link className="btn btn-soft" href={href(currentPage-1)+"#details"}>Назад</Link>}{currentPage<pageCount&&<Link className="btn btn-soft" href={href(currentPage+1)+"#details"}>Далее</Link>}</div></section>
   </main>;
 }
+
 

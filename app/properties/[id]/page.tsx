@@ -6,6 +6,7 @@ import { PropertyDetailActions } from "@/components/PropertyDetailActions";
 import { PropertyDetailMap } from "@/components/PropertyDetailMap";
 import { PropertyGallery } from "@/components/PropertyGallery";
 import { PropertyInvestmentAnalysis } from "@/components/PropertyInvestmentAnalysis";
+import { PropertyLocalAi } from "@/components/PropertyLocalAi";
 import { prisma } from "@/lib/prisma";
 import { formatArea, formatDateTime, formatEuro, shortAddress, statusClass } from "@/lib/format";
 import { labelGroup, labelOccupancy, labelStatus } from "@/lib/i18n/property-labels";
@@ -122,6 +123,7 @@ export default async function PropertyPage({ params }: PropertyPageProps) {
       {richSections.map(([title,body])=><div className="info-section rich-object-section" key={title}><h2>{title}</h2><p className="description">{body}</p></div>)}
       {property.cancellationText?<div className="warning-box"><b>{ui.cancelled}</b><p>{property.cancellationText}</p></div>:null}
       <PropertyInvestmentAnalysis locale={locale} translated={translated} property={property} legacyAnalysis={property.analysisJson}/>
+      <PropertyLocalAi locale={locale} property={property}/>
 
       <div className="info-section" id="documents"><h2>{ui.documents}</h2>{property.documents.length===0?<p className="meta">{ui.noDocuments}</p>:<table className="document-table"><thead><tr><th>{ui.type}</th><th>{ui.file}</th><th>{ui.action}</th></tr></thead><tbody>{property.documents.map(document=><tr key={document.id}><td>{docTitle(document,locale)}</td><td>{document.originalFilename||document.filename}{document.sourcePortal?<small className="document-source">{document.sourcePortal}</small>:null}</td><td><a className="document-link" href={document.url} target="_blank" rel="noreferrer">{ui.open}</a></td></tr>)}</tbody></table>}</div>
     </section>
@@ -134,3 +136,4 @@ export default async function PropertyPage({ params }: PropertyPageProps) {
     </aside></div>
   </div></main>;
 }
+

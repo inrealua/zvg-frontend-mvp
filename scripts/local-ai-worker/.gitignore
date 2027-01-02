@@ -1,0 +1,6 @@
+.venv/
+worker-config.json
+results/
+logs/
+worker.lock
+__pycache__/
